@@ -1,13 +1,13 @@
 {
-  "originHash" : "a2770cd9e89e5428a63cc9b4d8adf564789ec85538fd37367003ea6662b1c113",
+  "originHash" : "43d7dcb764f16019a452635cb013101d1e3690238abdbed107c5d28b08cd41ad",
   "pins" : [
     {
       "identity" : "eudi-lib-ios-iso18013-data-model",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/eu-digital-identity-wallet/eudi-lib-ios-iso18013-data-model.git",
       "state" : {
-        "revision" : "7219c441a89144d096702f29c877555b7ee72caa",
-        "version" : "0.30.1"
+        "revision" : "6e598150071d5b1f13985375f7a3572ca1f4b6c6",
+        "version" : "1.0.0"
       }
     },
     {
