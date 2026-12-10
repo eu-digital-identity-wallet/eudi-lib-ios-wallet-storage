@@ -237,12 +237,7 @@ public actor SwiftDataStorageService: DataStorageService {
 	) async throws -> Document? {
 		logger.info("Load document with status: \(status), id: \(id)")
 		let context = context ?? ModelContext(container)
-		let placeholderDocuments = try loadDocuments(
-			id: id,
-			index: nil,
-			status: status,
-			context: context
-		)
+		let placeholderDocuments = try loadDocuments(id: id, index: nil, status: status, context: context)
 		guard let placeholderDocument = placeholderDocuments?.first else { return nil }
 		if !needIndexToUse { return placeholderDocument }
 		guard let docKeyInfo = DocKeyInfo(from: placeholderDocument.docKeyInfo) else {
@@ -250,18 +245,13 @@ public actor SwiftDataStorageService: DataStorageService {
 		}
 		let secureArea = try SecureAreaRegistry.shared.get(name: docKeyInfo.secureAreaName)
 		let keyBatchInfo = try await secureArea.getKeyBatchInfo(id: id)
-
-		// Preserve the previous batchSize == 1 behavior: for single-key batches we return the
-		// placeholder document without requiring a successful index selection.
-		guard keyBatchInfo.batchSize > 1 else { return placeholderDocument }
-
+		// Single-key batches must still reject consumed one-time credentials.
+ 		guard keyBatchInfo.batchSize > 1 else {
+ 			let isUsedOneTimeCredential = keyBatchInfo.credentialPolicy == .oneTimeUse && (keyBatchInfo.usedCounts.first ?? 0) > 0
+ 			return isUsedOneTimeCredential ? nil : placeholderDocument
+ 		}
 		guard let indexToUse = docKeyInfo.indexToUse(in: keyBatchInfo, status: status) else { return nil }
-		var doc = try loadDocuments(
-			id: id,
-			index: indexToUse,
-			status: status,
-			context: context
-		)?.first
+		var doc = try loadDocuments(id: id, index: indexToUse, status: status, context: context)?.first
 		doc?.keyIndex = indexToUse
 		doc?.docKeyInfo = placeholderDocument.docKeyInfo
 		doc?.metadata = placeholderDocument.metadata
