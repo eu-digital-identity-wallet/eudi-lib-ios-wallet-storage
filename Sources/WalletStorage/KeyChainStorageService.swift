@@ -70,7 +70,11 @@ public actor KeyChainStorageService: DataStorageService  {
 		let secureArea = try SecureAreaRegistry.shared.get(name: docKeyInfo.secureAreaName)
 		let keyBatchInfo = try await secureArea.getKeyBatchInfo(id: id)
 		guard let indexToUse = docKeyInfo.indexToUse(in: keyBatchInfo, status: status) else { return nil }
-		guard keyBatchInfo.batchSize > 1 else { return placeholderDocument }
+		// Single-key batches must still reject consumed one-time credentials.
+ 		guard keyBatchInfo.batchSize > 1 else {
+ 			let isUsedOneTimeCredential = keyBatchInfo.credentialPolicy == .oneTimeUse && (keyBatchInfo.usedCounts.first ?? 0) > 0
+ 			return isUsedOneTimeCredential ? nil : placeholderDocument
+ 		}
 		var doc = try loadDocuments(id: id, index: indexToUse, status: status)?.first
 		doc?.keyIndex = indexToUse
 		doc?.docKeyInfo = placeholderDocument.docKeyInfo
