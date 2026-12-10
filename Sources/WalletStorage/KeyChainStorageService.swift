@@ -69,9 +69,12 @@ public actor KeyChainStorageService: DataStorageService  {
 		guard let docKeyInfo = DocKeyInfo(from: placeholderDocument.docKeyInfo) else { return nil }
 		let secureArea = try SecureAreaRegistry.shared.get(name: docKeyInfo.secureAreaName)
 		let keyBatchInfo = try await secureArea.getKeyBatchInfo(id: id)
-		let isUsedOneTimeCredential = keyBatchInfo.credentialPolicy == .oneTimeUse && keyBatchInfo.usedCounts[0] > 0
-		guard keyBatchInfo.batchSize > 1 else { return isUsedOneTimeCredential ? nil : placeholderDocument }
-		guard let indexToUse = keyBatchInfo.findIndexToUse() else { return nil }
+		guard let indexToUse = docKeyInfo.indexToUse(in: keyBatchInfo, status: status) else { return nil }
+		// Single-key batches must still reject consumed one-time credentials.
+ 		guard keyBatchInfo.batchSize > 1 else {
+ 			let isUsedOneTimeCredential = keyBatchInfo.credentialPolicy == .oneTimeUse && (keyBatchInfo.usedCounts.first ?? 0) > 0
+ 			return isUsedOneTimeCredential ? nil : placeholderDocument
+ 		}
 		var doc = try loadDocuments(id: id, index: indexToUse, status: status)?.first
 		doc?.keyIndex = indexToUse
 		doc?.docKeyInfo = placeholderDocument.docKeyInfo
@@ -325,14 +328,14 @@ public actor KeyChainStorageService: DataStorageService  {
 		try deleteData(id, .docPresent)
 		let isOneTimeUsePolicy = keyBatchInfo.credentialPolicy == .oneTimeUse
 		guard status == .issued else { return }
-		for index in 0..<keyBatchInfo.usedCounts.count {
+		for index in 0..<dki.credentialCount(in: keyBatchInfo) {
 			let shouldSkipUsedCredential = isOneTimeUsePolicy && keyBatchInfo.usedCounts[index] > 0
 			if shouldSkipUsedCredential { continue }
 			let credentialId = "\(id)_\(index)"
 			try deleteData(credentialId, .doc)
 		}
 		if keyBatchInfo.credentialPolicy == .rotateUse {
-			try await secureArea.deleteKeyBatch(id: id, startIndex: 0, batchSize: dki.batchSize)
+			try await secureArea.deleteKeyBatch(id: id, startIndex: 0, batchSize: keyBatchInfo.batchSize)
 		} else {
 			for index in 0..<keyBatchInfo.usedCounts.count {
 				let shouldSkipUsedCredential = isOneTimeUsePolicy && keyBatchInfo.usedCounts[index] > 0

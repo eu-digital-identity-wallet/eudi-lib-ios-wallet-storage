@@ -104,13 +104,21 @@ public actor KeyChainSecureKeyStorage: SecureKeyStorage {
 		logger.info("Delete key-batch with id \(id)")
 		for index in startIndex..<batchSize+startIndex {
 			let keyDataIdentifier = "\(id)_\(index)"
-			try KeyChainStorageService.deleteDocumentData(
-				serviceName: serviceName,
-				accessGroup: accessGroup,
-				id: keyDataIdentifier,
-				docStatus: .issued,
-				dataType: .key
-			)
+			do {
+				try KeyChainStorageService.deleteDocumentData(
+					serviceName: serviceName,
+					accessGroup: accessGroup,
+					id: keyDataIdentifier,
+					docStatus: .issued,
+					dataType: .key
+				)
+			} catch let error as StorageError where error.code == Int(errSecItemNotFound) {
+				// A previous attempt may already have deleted this key.
+				// Log at debug level to aid diagnosing partial deletes or misconfiguration
+ 				// (e.g., wrong serviceName/accessGroup) without failing idempotent cleanup.
+ 				logger.debug("Key not found during key-batch delete (ignored). id=\(keyDataIdentifier), serviceName=\(serviceName), accessGroup=\(accessGroup ?? "nil")")
+				continue
+			}
 		}
 	}
 	

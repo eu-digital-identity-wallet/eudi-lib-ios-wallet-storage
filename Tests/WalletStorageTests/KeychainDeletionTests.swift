@@ -55,6 +55,27 @@ struct KeychainDeletionTests {
         #expect(deleted.withLock { $0 } == ["document"])
     }
 
+    @Test("Legacy batches delete surplus keys without deleting nonexistent credentials")
+    func deletesSurplusKeys() async throws {
+        let keyStore = InMemorySecureKeyStorage()
+        let batch = KeyBatchInfo(keyOptions: nil, usedCounts: [0, 0, 0], credentialPolicy: .rotateUse)
+        try await keyStore.writeKeyInfo(id: "legacy", dict: [kSecValueData as String: try #require(batch.toData())])
+        try await keyStore.writeKeyDataBatch(id: "legacy", startIndex: 0,
+            dicts: (0..<3).map { ["key": Data([UInt8($0)])] }, keyOptions: nil)
+        let area = DeletionSecureArea(storage: keyStore)
+        let storage = KeyChainStorageService(serviceName: "documents")
+        let deleted = OSAllocatedUnfairLock(initialState: [String]())
+
+        try await storage.deleteDocumentHelper(
+            id: "legacy", dki: DocKeyInfo(secureAreaName: DeletionSecureArea.name, batchSize: 1, credentialPolicy: .rotateUse), status: .issued,
+            resolveSecureArea: { _ in area },
+            deleteData: { id, type in deleted.withLock { $0.append("\(id):\(type.rawValue)") } }
+        )
+
+        #expect(deleted.withLock { $0 } == ["legacy:pdoc", "legacy_0:sdoc"])
+        #expect(await keyStore.getAllKeyDataKeys().isEmpty)
+    }
+
     @Test("Successful metadata read allows document and key cleanup")
     func successfulDeletion() async throws {
         let keyStore = InMemorySecureKeyStorage()
@@ -75,7 +96,8 @@ struct KeychainDeletionTests {
     }
 }
 
-private actor DeletionSecureArea: SecureArea {
+actor DeletionSecureArea: SecureArea {
+    static let shared = DeletionSecureArea(storage: InMemorySecureKeyStorage())
     static let supportedEcCurves: [CoseEcCurve] = [.P256]
     let storage: any SecureKeyStorage
     init(storage: any SecureKeyStorage) { self.storage = storage }
