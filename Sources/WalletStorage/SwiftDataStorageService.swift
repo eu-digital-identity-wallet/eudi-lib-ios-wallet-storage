@@ -250,8 +250,12 @@ public actor SwiftDataStorageService: DataStorageService {
 		}
 		let secureArea = try SecureAreaRegistry.shared.get(name: docKeyInfo.secureAreaName)
 		let keyBatchInfo = try await secureArea.getKeyBatchInfo(id: id)
-		guard let indexToUse = docKeyInfo.indexToUse(in: keyBatchInfo, status: status) else { return nil }
+
+		// Preserve the previous batchSize == 1 behavior: for single-key batches we return the
+		// placeholder document without requiring a successful index selection.
 		guard keyBatchInfo.batchSize > 1 else { return placeholderDocument }
+
+		guard let indexToUse = docKeyInfo.indexToUse(in: keyBatchInfo, status: status) else { return nil }
 		var doc = try loadDocuments(
 			id: id,
 			index: indexToUse,
