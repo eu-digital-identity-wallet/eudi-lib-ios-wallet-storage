@@ -42,3 +42,18 @@ public protocol DataStorageService: Actor {
 	/// delete document credential at a specified index
 	func deleteDocumentCredential(id: String, index: Int) async throws
 }
+
+extension DocKeyInfo {
+	/// Older wallet versions could store more key counters than issued credentials.
+	func credentialCount(in keyBatch: KeyBatchInfo) -> Int {
+		min(max(batchSize, 0), keyBatch.batchSize)
+	}
+
+	func indexToUse(in keyBatch: KeyBatchInfo, status: DocumentStatus) -> Int? {
+		var availableKeys = keyBatch
+		if status == .issued {
+			availableKeys.usedCounts = Array(keyBatch.usedCounts.prefix(credentialCount(in: keyBatch)))
+		}
+		return availableKeys.findIndexToUse()
+	}
+}

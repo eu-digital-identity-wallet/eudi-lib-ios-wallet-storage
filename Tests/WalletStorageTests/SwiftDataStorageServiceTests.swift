@@ -1,4 +1,6 @@
 import Foundation
+import MdocDataModel18013
+import Security
 import Testing
 @testable import WalletStorage
 import SwiftData
@@ -31,6 +33,36 @@ struct SwiftDataStorageServiceTests {
 		#expect(loaded?.metadata == metadata)
 	}
 	
+	@Test("Legacy batches select only issued credentials", arguments: [CredentialPolicy.rotateUse, .oneTimeUse])
+	func selectsOnlyIssuedCredentials(policy: CredentialPolicy) async throws {
+		let area = DeletionSecureArea.shared
+		SecureAreaRegistry.shared.register(secureArea: area)
+		let keyStore = await area.getStorage()
+		let id = UUID().uuidString
+		// Index 0 is used, index 1 is unused, and index 2 has no credential.
+		let keyBatch = KeyBatchInfo(keyOptions: nil, usedCounts: [1, 0, 0], credentialPolicy: policy)
+		try await keyStore.writeKeyInfo(id: id, dict: [kSecValueData as String: try #require(keyBatch.toData())])
+		let docKeyInfo = DocKeyInfo(secureAreaName: DeletionSecureArea.name, batchSize: 2, credentialPolicy: policy)
+		let document = Document(id: id, docType: "urn:test", docDataFormat: .sdjwt, data: Data([0]),
+			docKeyInfo: docKeyInfo.toData(), createdAt: nil, metadata: nil, displayName: nil, status: .issued)
+		let credential = Document(id: id, docType: "urn:test", docDataFormat: .sdjwt, data: Data([1]),
+			docKeyInfo: nil, createdAt: nil, metadata: nil, displayName: nil, status: .issued)
+		let storage = try SwiftDataStorageService(isStoredInMemoryOnly: true)
+		try await storage.saveDocument(document, batch: [document, credential], allowOverwrite: false)
+
+		let selected = try await storage.loadDocument(id: id, status: .issued)
+		#expect(selected?.keyIndex == 1)
+		#expect(selected?.data == credential.data)
+
+		_ = try await area.updateKeyBatchInfo(id: id, keyIndex: 1)
+		if policy == .oneTimeUse {
+			#expect(try await storage.loadDocument(id: id, status: .issued) == nil)
+		} else {
+			let rotated = try await storage.loadDocument(id: id, status: .issued)
+			#expect(rotated?.keyIndex == 0 || rotated?.keyIndex == 1)
+		}
+	}
+
 	@Test("Prevent overwrite when requested")
 	func preventOverwrite() async throws {
 		let storage = try SwiftDataStorageService(isStoredInMemoryOnly: true)

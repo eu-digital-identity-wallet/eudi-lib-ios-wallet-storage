@@ -250,12 +250,8 @@ public actor SwiftDataStorageService: DataStorageService {
 		}
 		let secureArea = try SecureAreaRegistry.shared.get(name: docKeyInfo.secureAreaName)
 		let keyBatchInfo = try await secureArea.getKeyBatchInfo(id: id)
-		let isUsedOneTimeCredential =
-			keyBatchInfo.credentialPolicy == .oneTimeUse && keyBatchInfo.usedCounts[0] > 0
-		guard keyBatchInfo.batchSize > 1 else {
-			return isUsedOneTimeCredential ? nil : placeholderDocument
-		}
-		guard let indexToUse = keyBatchInfo.findIndexToUse() else { return nil }
+		guard let indexToUse = docKeyInfo.indexToUse(in: keyBatchInfo, status: status) else { return nil }
+		guard keyBatchInfo.batchSize > 1 else { return placeholderDocument }
 		var doc = try loadDocuments(
 			id: id,
 			index: indexToUse,
@@ -318,7 +314,7 @@ public actor SwiftDataStorageService: DataStorageService {
 			try context.save()
 			return
 		}
-		for index in 0..<keyBatchInfo.usedCounts.count {
+		for index in 0..<dki.credentialCount(in: keyBatchInfo) {
 			let shouldSkipUsedCredential = isOneTimeUsePolicy && keyBatchInfo.usedCounts[index] > 0
 			if shouldSkipUsedCredential { continue }
 			try deleteDocumentData(
@@ -329,7 +325,7 @@ public actor SwiftDataStorageService: DataStorageService {
 			)
 		}
 		if keyBatchInfo.credentialPolicy == .rotateUse {
-			try await secureArea.deleteKeyBatch(id: id, startIndex: 0, batchSize: dki.batchSize)
+			try await secureArea.deleteKeyBatch(id: id, startIndex: 0, batchSize: keyBatchInfo.batchSize)
 		} else {
 			for index in 0..<keyBatchInfo.usedCounts.count {
 				let shouldSkipUsedCredential =
