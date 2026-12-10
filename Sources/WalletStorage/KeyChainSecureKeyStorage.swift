@@ -114,6 +114,9 @@ public actor KeyChainSecureKeyStorage: SecureKeyStorage {
 				)
 			} catch let error as StorageError where error.code == Int(errSecItemNotFound) {
 				// A previous attempt may already have deleted this key.
+				// Log at debug level to aid diagnosing partial deletes or misconfiguration
+ 				// (e.g., wrong serviceName/accessGroup) without failing idempotent cleanup.
+ 				logger.debug("Key not found during key-batch delete (ignored). id=\(keyDataIdentifier), serviceName=\(serviceName), accessGroup=\(accessGroup ?? "nil")")
 				continue
 			}
 		}

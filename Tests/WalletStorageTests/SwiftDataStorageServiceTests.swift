@@ -37,6 +37,7 @@ struct SwiftDataStorageServiceTests {
 	func selectsOnlyIssuedCredentials(policy: CredentialPolicy) async throws {
 		let area = DeletionSecureArea.shared
 		SecureAreaRegistry.shared.register(secureArea: area)
+		// defer { SecureAreaRegistry.shared.unregister(secureArea: area) }
 		let keyStore = await area.getStorage()
 		let id = UUID().uuidString
 		// Index 0 is used, index 1 is unused, and index 2 has no credential.
